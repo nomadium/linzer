@@ -103,13 +103,17 @@ module Linzer
       components = options[:covered_components] || default_components
       params     = options[:params] || {}
 
+      unsigned = request.each_header.to_h
+
       Linzer.sign! request,
                    key:        key,
                    components: components,
                    params:     params,
                    profile:    options[:profile]
 
-      signature_headers  = request.each_header.to_h.slice("signature-input", "signature")
+      # Send every header that signing added or changed: the signature
+      # headers, plus any a profile set and covered (e.g. Signature-Agent).
+      signature_headers = request.each_header.to_h.reject { |h, v| unsigned[h] == v }
 
       do_request(http, uri, verb, options[:data], signature_headers, headers)
     end
@@ -181,13 +185,14 @@ module Linzer
       true
     end
 
-    # Sends the HTTP request with the signature headers attached.
+    # Sends the HTTP request with the signed headers attached.
     #
     # @param http [Net::HTTP] the HTTP connection
     # @param uri [String] the request URI
     # @param verb [Symbol] the HTTP method
     # @param data [String, nil] the request body
-    # @param signature_headers [Hash] the generated signature headers
+    # @param signature_headers [Hash] the headers added or changed by signing
+    #   (signature, signature-input and any header a profile added)
     # @param headers [Hash] request headers
     # @return [Net::HTTPResponse] the response
     # @raise [Linzer::Error] if a body is required but not provided

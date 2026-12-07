@@ -56,6 +56,36 @@ RSpec.describe Linzer::HTTP do
 
       http.get(uri, key: Linzer.generate_ed25519_key, headers: headers)
     end
+
+    it "sends the Signature-Agent header a web_bot_auth profile signs over" do
+      require "linzer/jws"
+
+      net_http = instance_double("Net::HTTP")
+      allow(Net::HTTP).to receive(:new).and_return(net_http)
+
+      uri     = "https://www.example.com/api/service"
+      agent   = "https://agent.example"
+      profile = Linzer::Signature::Profile.web_bot_auth(agent: agent)
+
+      key     = Linzer.generate_jws_key(algorithm: :EdDSA)
+
+      sent = nil
+      expect(net_http).to receive(:use_ssl=).with(true)
+      expect(net_http).to receive(:get).with(uri, anything) { |_, hsh| sent = hsh }
+
+      http.get(uri,
+        key:                key,
+        covered_components: %w[@authority],
+        profile:            profile)
+
+      expect(sent["signature-agent"]).to eq(%(sig1="#{agent}"))
+      expect(sent["signature-input"]).to include(%("signature-agent";key="sig1"))
+
+      # The request as sent, header included, must verify.
+      request   = Net::HTTP::Get.new(URI(uri), sent)
+      signature = Linzer::Signature.build(request.each_header.to_h)
+      expect(Linzer.verify(key, Linzer::Message.new(request), signature)).to eq(true)
+    end
   end
 
   describe "::post" do

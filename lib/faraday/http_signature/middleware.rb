@@ -191,7 +191,8 @@ module Faraday
       # Resolves the signing key, builds a {Linzer::Message} from the
       # Faraday environment, generates a signature over the configured
       # components, and merges the +signature+ and +signature-input+
-      # headers into the request.
+      # headers, plus any header the signing profile added (e.g.
+      # +signature-agent+), into the request.
       #
       # @param env [Faraday::Env] the middleware environment
       # @return [Faraday::Env, nil] the modified env, or +nil+ if signing
@@ -209,7 +210,9 @@ module Faraday
                      params:     options.params,
                      profile:    options.profile
 
-        signature_headers = request.headers.slice("signature", "signature-input")
+        # Send every header that signing added or changed: the signature
+        # headers, plus any a profile set and covered (e.g. Signature-Agent).
+        signature_headers = request.headers.reject { |h, v| env.request_headers[h] == v }
         env.request_headers.merge!(signature_headers)
         env
       rescue Linzer::Error => e

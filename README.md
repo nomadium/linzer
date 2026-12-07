@@ -579,7 +579,7 @@ Linzer.sign!(
   label:   "sig1",
   profile: :web_bot_auth
   # or override/set specific parameters like the following:
-  # profile: Linzer::Signing::Profile.web_bot_auth(agent: "https://...")
+  # profile: Linzer::Signature::Profile.web_bot_auth(agent: "https://...")
 )
 ```
 

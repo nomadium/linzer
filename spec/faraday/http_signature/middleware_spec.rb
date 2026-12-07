@@ -47,6 +47,31 @@ RSpec.describe "Faraday::HttpSignature::Middleware" do
       end
     end
 
+    context "when a web_bot_auth profile sets a Signature-Agent" do
+      before(:all) { require "linzer/jws" }
+
+      let(:agent) { "https://agent.example" }
+      let(:key)   { Linzer.generate_jws_key(algorithm: :EdDSA) }
+      let(:options) do
+        [key:        key,
+         components: %w[@authority],
+         profile:    Linzer::Signature::Profile.web_bot_auth(agent: agent)]
+      end
+
+      it "sends the Signature-Agent header it signs over" do
+        response = conn.get("http://example.com/endpoint")
+        headers  = response.env.request_headers
+
+        expect(headers["signature-agent"]).to eq(%(sig1="#{agent}"))
+        expect(headers["signature-input"]).to include(%("signature-agent";key="sig1"))
+
+        # The request as sent, header included, must verify.
+        request   = Linzer::Faraday::Utils.create_request(response.env)
+        signature = Linzer::Signature.build(headers)
+        expect(Linzer.verify(key, Linzer::Message.new(request), signature)).to eq(true)
+      end
+    end
+
     context "when a valid key is provided with signing_key option" do
       let(:options) { [sign_key: Linzer.generate_ed25519_key] }
 

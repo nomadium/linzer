@@ -14,6 +14,13 @@
 
 - Run unit tests also against the oldest supported net-http release (0.6).
 
+- Fix `Linzer::HTTP` and the Faraday middleware not sending the
+  `Signature-Agent` header that `Linzer::Signature::Profile.web_bot_auth(agent:)`
+  adds and signs over, which made verifiers reject the request. Both now
+  send every header that signing added or changed. Issue
+  [#37](https://github.com/nomadium/linzer/issues/37) reported by
+  [frostyhand](https://github.com/frostyhand).
+
 ## [0.8.1] - 2026-08-25
 
 (No major changes since the last beta release, this stable release
