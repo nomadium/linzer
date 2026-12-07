@@ -19,14 +19,16 @@ module Linzer
       # `params` overrides/adds to the default recommended Web Bot Auth
       # params (created, expires, tag, keyid, nonce) applied by the
       # :web_bot_auth profile, used to craft otherwise-valid requests
-      # with a deliberately broken @signature-params value.
-      def linzer_http_get(uri, key, params = {})
+      # with a deliberately broken @signature-params value. `profile` and
+      # `components` default to the :web_bot_auth profile covering a
+      # Signature-Agent set by hand in `headers`.
+      def linzer_http_get(uri, key, params = {}, profile: :web_bot_auth, components: %w[@authority signature-agent])
         Linzer::HTTP.get(uri,
           key:    key,
           debug:  debug,
-          covered_components: %w[@authority signature-agent],
+          covered_components: components,
           headers:            headers,
-          profile:            :web_bot_auth,
+          profile:            profile,
           params:             params)
       end
 

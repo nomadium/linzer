@@ -30,11 +30,14 @@ RSpec.describe "Signed requests against cloudflare example server", :integration
 
   let(:headers) do
     repo_url = "https://github.com/nomadium/linzer"
-    {
-      "signature-agent" => %("#{uri}"),
-      "user-agent"      => "Linzer/#{Linzer::VERSION} (+#{repo_url})"
-    }
+    {"user-agent" => "Linzer/#{Linzer::VERSION} (+#{repo_url})"}
   end
+
+  # The profile adds Signature-Agent in its dictionary form
+  # (draft-ietf-webbotauth-httpsig-protocol) and covers it, so each client
+  # below must send a header it didn't set itself (see linzer#37).
+  let(:profile) { Linzer::Signature::Profile.web_bot_auth(agent: url) }
+  let(:components) { %w[@authority] }
 
   # Test JWS key defined in Appendix B.1.4 of RFC 9421.
   let(:test_jws_key_ed25519) do
@@ -47,8 +50,8 @@ RSpec.describe "Signed requests against cloudflare example server", :integration
   def http_gem_client(key)
     http_signature_opts = {
       key: key,
-      covered_components: %w[@authority signature-agent],
-      profile:            :web_bot_auth
+      covered_components: components,
+      profile:            profile
     }
 
     HTTP.use(http_signature: http_signature_opts)
@@ -59,8 +62,8 @@ RSpec.describe "Signed requests against cloudflare example server", :integration
 
     Faraday.new do |b|
       b.request :http_signature, key: key,
-                                 components: %w[@authority signature-agent],
-                                 profile: :web_bot_auth
+                                 components: components,
+                                 profile: profile
     end
   end
 
@@ -69,14 +72,14 @@ RSpec.describe "Signed requests against cloudflare example server", :integration
 
     context "using Linzer::HTTP client" do
       it "authenticates successfully when using key defined in Appendix B.1.4" do
-        response = linzer_http_get(uri, test_jws_key_ed25519)
+        response = linzer_http_get(uri, test_jws_key_ed25519, profile: profile, components: components)
 
         expect(response.code).to eq("200")
         expect(response.body).to match expected_msg
       end
 
       it "does not authenticate request when an unknown key is used" do
-        response = linzer_http_get(uri, other_key)
+        response = linzer_http_get(uri, other_key, profile: profile, components: components)
 
         expect(response.body).to_not match expected_msg
       end
