@@ -1,5 +1,17 @@
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-07
+
+- Fix `Linzer::HTTP` and the Faraday middleware not sending the
+  `Signature-Agent` header that `Linzer::Signature::Profile.web_bot_auth(agent:)`
+  adds and signs over, which made verifiers reject the request. Both now
+  send every header that signing added or changed. Issue
+  [#37](https://github.com/nomadium/linzer/issues/37) reported by
+  [frostyhand](https://github.com/frostyhand), fixed in pull request
+  [#38](https://github.com/nomadium/linzer/pull/38). The README example
+  for this profile also named the module wrongly
+  (`Linzer::Signing::Profile`), it's `Linzer::Signature::Profile`.
+
 - Allow net-http 0.10. Pull request
   [#34](https://github.com/nomadium/linzer/pull/34) by
   [dependabot](https://github.com/apps/dependabot).
@@ -14,12 +26,18 @@
 
 - Run unit tests also against the oldest supported net-http release (0.6).
 
-- Fix `Linzer::HTTP` and the Faraday middleware not sending the
-  `Signature-Agent` header that `Linzer::Signature::Profile.web_bot_auth(agent:)`
-  adds and signs over, which made verifiers reject the request. Both now
-  send every header that signing added or changed. Issue
-  [#37](https://github.com/nomadium/linzer/issues/37) reported by
-  [frostyhand](https://github.com/frostyhand).
+- Support jwt-eddsa 2.0 for JWS/EdDSA keys. Linzer only uses jwt-eddsa
+  for raw EdDSA signing and verification, so the 2.0 change to the JWT
+  `alg` header it writes doesn't affect it. Pull request
+  [#35](https://github.com/nomadium/linzer/pull/35) by
+  [dependabot](https://github.com/apps/dependabot).
+
+- Document how to cover the message content with `Content-Digest`
+  ([RFC 9530](https://www.rfc-editor.org/rfc/rfc9530.html)), and what
+  receivers still have to check themselves.
+
+- Test and benchmark also on Ruby 4.1.0-preview1, and run the benchmarks
+  also on ubuntu-26.04, whose OpenSSL supports the native ML-DSA backend.
 
 ## [0.8.1] - 2026-08-25
 
