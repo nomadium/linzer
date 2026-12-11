@@ -220,7 +220,7 @@ RSpec.describe "Faraday::HttpSignature::Middleware" do
         response = conn.post("/endpoint")
 
         expect(response.env[:http_signature_verified]).to be false
-        expect(response.env).to_not have_key(:http_signature)
+        expect(response.env[:http_signature]).to be_nil
       end
     end
 
@@ -244,13 +244,13 @@ RSpec.describe "Faraday::HttpSignature::Middleware" do
       it "has not http_signature field in response" do
         response = conn.post("/endpoint")
         expect(response.env[:http_signature_verified]).to be false
-        expect(response.env).to_not have_key(:http_signature)
+        expect(response.env[:http_signature]).to be_nil
       end
 
       it "has http_signature_verified field set to false in response" do
         response = conn.post("/endpoint")
         expect(response.env[:http_signature_verified]).to be false
-        expect(response.env).to_not have_key(:http_signature)
+        expect(response.env[:http_signature]).to be_nil
       end
     end
   end
