@@ -8,6 +8,14 @@
   have `alg: hmac-sha256` in their configuration. Reported by
   [sektronium / Failure Labs](https://github.com/sektronium).
 
+- Security: `@query-param` in Rack requests now only comes from the query.
+  A form field with the same name used to override it, so a request could be
+  accepted with a query value that was not the signed one. Requests where a
+  form field overrides a covered parameter are rejected. Parameters that
+  occur more than once in the query can no longer be covered, as RFC 9421,
+  section 2.2.8 requires. Reported by
+  [sektronium / Failure Labs](https://github.com/sektronium).
+
 ## [0.8.2] - 2026-12-07
 
 - Fix `Linzer::HTTP` and the Faraday middleware not sending the

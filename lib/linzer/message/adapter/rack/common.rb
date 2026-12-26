@@ -121,14 +121,27 @@ module Linzer
 
           # Extracts a single query parameter value by name.
           #
+          # The value comes from the query as Rack parsed it. In
+          # {::Rack::Request#params} form fields override the query parameters,
+          # so a parameter overridden with another value is not resolved: the
+          # application could read a value that the signature doesn't cover.
+          #
           # @param name [Starry::Item] the component with a +name+ parameter
           # @return [String, nil] the percent-encoded parameter value, or
-          #   +nil+ if the parameter is missing or not found
+          #   +nil+ if the parameter is missing, not found, overridden by a form
+          #   field or occurs more than once (RFC 9421, section 2.2.8)
           def query_param(name)
             param_name = name.parameters["name"]
             return nil if !param_name
             decoded_param_name = URI.decode_uri_component(param_name)
-            URI.encode_uri_component(@operation.params.fetch(decoded_param_name))
+            occurrences = URI.decode_www_form(@operation.query_string)
+              .count { |key, _| key == decoded_param_name }
+            return nil if occurrences != 1
+
+            value = @operation.GET.fetch(decoded_param_name)
+            return nil if @operation.params[decoded_param_name] != value
+
+            URI.encode_uri_component(value)
           rescue => _
             nil
           end

@@ -495,4 +495,66 @@ RSpec.describe Rack::Auth::Signature do
       expect(call_with(key, config, alg: "ed25519")).to eq(200)
     end
   end
+
+  context "when the signature covers a query parameter" do
+    let(:keyid)  { "foo" }
+    let(:key)    { Linzer.generate_ed25519_key(keyid) }
+    let(:fields) { ["@method", "@path", '"@query-param";name="amount"'] }
+
+    def post(query, form = "")
+      Rack::MockRequest.env_for("/pay?#{query}",
+        :method => "POST", :input => form,
+        "CONTENT_TYPE" => "application/x-www-form-urlencoded")
+    end
+
+    def status_for(env, signed_query: "amount=10")
+      message = Linzer::Message.new(Rack::Request.new(post(signed_query)))
+      signed  = Linzer.sign(key, message, fields).to_h
+      env     = env.merge(
+        "HTTP_SIGNATURE"       => signed["signature"],
+        "HTTP_SIGNATURE_INPUT" => signed["signature-input"]
+      )
+      settings = {
+        keys:       {keyid.to_sym => {alg: "ed25519", material: key.material.public_to_pem}},
+        signatures: {covered_components: Linzer::FieldId.serialize_components(fields)}
+      }
+      signature(app, settings).call(env)[code]
+    end
+
+    it "allows the request if the query is the signed one" do
+      expect(status_for(post("amount=10"))).to eq(200)
+    end
+
+    it "allows the request if it has other form fields" do
+      expect(status_for(post("amount=10", "other=1"))).to eq(200)
+    end
+
+    it "rejects a form field that overrides the signed value" do
+      expect(status_for(post("amount=10", "amount=9999"))).to eq(401)
+    end
+
+    it "rejects a different value in the query" do
+      expect(status_for(post("amount=9999"))).to eq(401)
+    end
+
+    it "rejects a form field with the signed value" do
+      expect(status_for(post("amount=9999", "amount=10"))).to eq(401)
+      expect(status_for(post("other=1", "amount=10"))).to     eq(401)
+    end
+
+    it "rejects a parameter that occurs more than once" do
+      expect(status_for(post("amount=9999&amount=10"))).to eq(401)
+      expect(status_for(post("amount=10&amount=9999"))).to eq(401)
+      expect(status_for(post("amount=10&%61mount=10"))).to eq(401)
+    end
+
+    it "never accepts a value other than the one the application gets" do
+      # Rack 2 parses these as a second "amount" parameter, Rack 3 doesn't.
+      ["amount=10&[amount]=9999", "amount=10;amount=9999"].each do |query|
+        env   = post(query)
+        value = Rack::Request.new(env.dup).GET["amount"]
+        expect(status_for(env)).to eq((value == "10") ? 200 : 401)
+      end
+    end
+  end
 end
