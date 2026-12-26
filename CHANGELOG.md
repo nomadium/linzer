@@ -1,5 +1,13 @@
 ## [Unreleased]
 
+- Security: `Rack::Auth::Signature` now verifies signatures with the
+  algorithm configured for the key. The `alg` signature parameter used to
+  take precedence, so anyone who knew a public key could use it as an HMAC
+  secret and forge signatures that the middleware accepted. Signatures whose
+  `alg` differs from the configured one are now rejected, and HMAC keys must
+  have `alg: hmac-sha256` in their configuration. Reported by
+  [sektronium / Failure Labs](https://github.com/sektronium).
+
 ## [0.8.2] - 2026-12-07
 
 - Fix `Linzer::HTTP` and the Faraday middleware not sending the

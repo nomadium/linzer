@@ -174,8 +174,39 @@ module Rack
               raise Linzer::Error.new key_not_found
             end
 
-            alg = @signature.parameters["alg"] || key_data[:alg] || :unknown
+            alg = resolve_algorithm(key_data[:alg])
             instantiate_key(keyid || :default, alg, key_data)
+          end
+
+          # Resolves the algorithm to verify the signature with.
+          #
+          # The configured algorithm is authoritative. The +alg+ signature
+          # parameter is chosen by the sender, so it can only confirm it.
+          # Without a configured algorithm the parameter is used, except for
+          # symmetric algorithms: otherwise a public key could be used as an
+          # HMAC secret by anyone who knows it.
+          #
+          # @param configured [String, Symbol, nil] the algorithm set for the key
+          # @return [String] the algorithm identifier
+          # @raise [Linzer::Error] if the signature selects a different
+          #   algorithm, or a symmetric one that was not configured
+          # @see https://www.rfc-editor.org/rfc/rfc9421.html#section-7.3.6
+          def resolve_algorithm(configured)
+            configured = configured.to_s
+            supplied   = params["alg"]&.to_s
+
+            if configured.empty?
+              if supplied&.start_with?("hmac-")
+                raise Linzer::Error.new "Symmetric algorithms must be set in the key configuration"
+              end
+              return supplied || "unknown"
+            end
+
+            if supplied && supplied != configured
+              raise Linzer::Error.new "Signature algorithm does not match the algorithm configured for the key"
+            end
+
+            configured
           end
 
           # Instantiates the appropriate key class for the given algorithm.
