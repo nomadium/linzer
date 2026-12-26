@@ -94,11 +94,16 @@ RSpec.describe "Signed requests against cloudflare example server", :integration
     )
   end
 
+  # The successful authentication examples are disabled: the server now only
+  # accepts a Signature-Agent header with a quoted value and the JWK thumbprint
+  # of the key as keyid. These examples send a bare URL and a key name instead.
+  # Newer linzer releases (0.8+) support this with the web_bot_auth profile and
+  # have updated versions of these tests.
   context "main website" do
     let(:uri) { URI(url) }
 
     context "using Linzer::HTTP client" do
-      it "authenticates successfully when using key defined in Appendix B.1.4" do
+      xit "authenticates successfully when using key defined in Appendix B.1.4" do
         response = linzer_http_get(uri, test_key_ed25519)
 
         expect(response.code).to eq("200")
@@ -113,7 +118,7 @@ RSpec.describe "Signed requests against cloudflare example server", :integration
     end
 
     context "with http gem client" do
-      it "authenticates successfully when using key defined in Appendix B.1.4" do
+      xit "authenticates successfully when using key defined in Appendix B.1.4" do
         response =
           http_gem_client(test_key_ed25519)
             .headers(headers)
@@ -134,11 +139,13 @@ RSpec.describe "Signed requests against cloudflare example server", :integration
     end
   end
 
+  # Disabled: the /debug endpoint changed on May 27th 2026 and its response no
+  # longer includes the request headers in the format expected here.
   context "debug server" do
     let(:uri) { URI(url + "/debug") }
 
     context "using Net::HTTP client" do
-      it "dumps incoming request headers" do
+      xit "dumps incoming request headers" do
         request = Net::HTTP::Get.new(uri, headers)
 
         sign!(test_key_ed25519, request)
@@ -156,7 +163,7 @@ RSpec.describe "Signed requests against cloudflare example server", :integration
     end
 
     context "using http gem client client" do
-      it "dumps incoming request headers" do
+      xit "dumps incoming request headers" do
         request = HTTP::Request.new(verb: :get, uri: uri, headers: headers)
 
         sign!(test_key_ed25519, request)
