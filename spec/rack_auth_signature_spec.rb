@@ -357,4 +357,110 @@ RSpec.describe Rack::Auth::Signature do
       end
     end
   end
+
+  context "when the signature has an alg parameter" do
+    let(:keyid)   { "foo" }
+    let(:fields)  { %w[@method @request-target @authority date] }
+    let(:log)     { StringIO.new }
+    let(:request) do
+      Rack::MockRequest.env_for("/protected",
+        "HTTP_DATE" => Time.now.httpdate, "rack.logger" => Logger.new(log))
+    end
+
+    let(:alg_mismatch)      { "Signature algorithm does not match the algorithm configured for the key" }
+    let(:hmac_unconfigured) { "Symmetric algorithms must be set in the key configuration" }
+    let(:alg_unknown)       { "Unsupported or unknown signature algorithm" }
+
+    def call_with(key, key_config, alg: nil, **settings)
+      message = Linzer::Message.new(Rack::Request.new(request.dup))
+      signed  = Linzer.sign(key, message, fields, {alg: alg}.compact).to_h
+      env     = request.merge(
+        "HTTP_SIGNATURE"       => signed["signature"],
+        "HTTP_SIGNATURE_INPUT" => signed["signature-input"]
+      )
+      signature(app, {keys: {keyid.to_sym => key_config}}.merge(settings)).call(env)[code]
+    end
+
+    public_keys = {
+      "ed25519"           => -> { Linzer.generate_ed25519_key.material.public_to_pem },
+      "ecdsa-p256-sha256" => -> { Linzer.generate_ecdsa_p256_sha256_key.material.public_to_pem },
+      "ecdsa-p384-sha384" => -> { Linzer.generate_ecdsa_p384_sha384_key.material.public_to_pem },
+      "rsa-pss-sha512"    => -> { OpenSSL::PKey::RSA.new(2048).public_to_pem },
+      "rsa-v1_5-sha256"   => -> { OpenSSL::PKey::RSA.new(2048).public_to_pem }
+    }
+
+    public_keys.each do |alg, generate|
+      it "rejects an HMAC made with the public key [#{alg}]" do
+        pubkey = generate.call
+        forged = Linzer.new_hmac_sha256_key(pubkey, keyid)
+        config = {alg: alg, material: pubkey}
+        expect(call_with(forged, config, alg: "hmac-sha256")).to eq(401)
+        expect(log.string).to include(alg_mismatch)
+      end
+    end
+
+    it "rejects an HMAC made with the public key of the default key" do
+      pubkey = public_keys["ed25519"].call
+      forged = Linzer.new_hmac_sha256_key(pubkey, "other")
+      status = call_with(forged, {}, alg: "hmac-sha256", keys: {},
+        default_key: {alg: "ed25519", material: pubkey})
+      expect(status).to eq(401)
+      expect(log.string).to include(alg_mismatch)
+    end
+
+    it "rejects an HMAC if the key has no configured algorithm" do
+      pubkey = public_keys["ed25519"].call
+      forged = Linzer.new_hmac_sha256_key(pubkey, keyid)
+      expect(call_with(forged, {material: pubkey}, alg: "hmac-sha256")).to eq(401)
+      expect(log.string).to include(hmac_unconfigured)
+    end
+
+    it "rejects a valid signature that names another algorithm" do
+      key    = Linzer.generate_ed25519_key(keyid)
+      config = {alg: "ed25519", material: key.material.public_to_pem}
+      expect(call_with(key, config, alg: "rsa-pss-sha512")).to eq(401)
+      expect(log.string).to include(alg_mismatch)
+    end
+
+    it "rejects an RSA v1.5 signature for a key configured for RSA-PSS",
+      skip: ((RUBY_VERSION < "3.1") ? "RSA is not supported on Ruby 3.0" : false) do
+      rsa    = OpenSSL::PKey::RSA.new(2048)
+      key    = Linzer.new_rsa_v1_5_sha256_key(rsa.to_pem, keyid)
+      config = {alg: "rsa-pss-sha512", material: rsa.public_to_pem}
+      expect(call_with(key, config, alg: "rsa-v1_5-sha256")).to eq(401)
+      expect(log.string).to include(alg_mismatch)
+    end
+
+    it "rejects the request if neither the key nor the signature has an algorithm" do
+      key    = Linzer.generate_ed25519_key(keyid)
+      config = {material: key.material.public_to_pem}
+      expect(call_with(key, config)).to eq(401)
+      expect(log.string).to include(alg_unknown)
+    end
+
+    it "allows the request if it matches the configured algorithm" do
+      key    = Linzer.generate_ed25519_key(keyid)
+      config = {alg: "ed25519", material: key.material.public_to_pem}
+      expect(call_with(key, config, alg: "ed25519")).to eq(200)
+    end
+
+    it "allows the request if the configured algorithm is a symbol" do
+      key    = Linzer.generate_ed25519_key(keyid)
+      config = {alg: :ed25519, material: key.material.public_to_pem}
+      expect(call_with(key, config)).to eq(200)
+      expect(call_with(key, config, alg: "ed25519")).to eq(200)
+    end
+
+    it "allows the request if the key is configured for HMAC" do
+      key    = Linzer.generate_hmac_sha256_key(keyid)
+      config = {alg: "hmac-sha256", material: key.material}
+      expect(call_with(key, config, alg: "hmac-sha256")).to eq(200)
+    end
+
+    it "uses an asymmetric algorithm if the key has none configured" do
+      key    = Linzer.generate_ed25519_key(keyid)
+      config = {material: key.material.public_to_pem}
+      expect(call_with(key, config, alg: "ed25519")).to eq(200)
+    end
+  end
 end
