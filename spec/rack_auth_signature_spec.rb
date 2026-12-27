@@ -694,4 +694,44 @@ RSpec.describe Rack::Auth::Signature do
       expect(nonces.size).to eq(2)
     end
   end
+
+  context "when the signature covers many components" do
+    let(:key)   { Linzer.generate_ed25519_key("foo") }
+    let(:names) { Array.new(20) { |i| "a#{i}" } }
+
+    def status_for(components)
+      env = Rack::MockRequest.env_for(
+        "/?#{names.map { |name| "#{name}=1" }.join("&")}", "HTTP_X_DICT" => names.join(", ")
+      )
+      signed = Linzer.sign(key, Linzer::Message.new(Rack::Request.new(env.dup)), components).to_h
+      env    = env.merge(
+        "HTTP_SIGNATURE"       => signed["signature"],
+        "HTTP_SIGNATURE_INPUT" => signed["signature-input"]
+      )
+      settings = {
+        keys:       {foo: {alg: "ed25519", material: key.material.public_to_pem}},
+        signatures: {covered_components: Linzer::FieldId.serialize_components(components)}
+      }
+      middleware = signature(app, settings)
+      yield if block_given?
+      middleware.call(env)[code]
+    end
+
+    it "parses a dictionary field once" do
+      status = status_for(names.map { |name| %("x-dict";key="#{name}") }) do
+        expect(Linzer::HTTP::StructuredField).to receive(:parse_dictionary)
+          .with(names.join(", ")).once.and_call_original
+        allow(Linzer::HTTP::StructuredField).to receive(:parse_dictionary)
+          .with(anything, field_name: "signature-input").and_call_original
+      end
+      expect(status).to eq(200)
+    end
+
+    it "parses the query once" do
+      status = status_for(names.map { |name| %("@query-param";name="#{name}") }) do
+        expect(URI).to receive(:decode_www_form).once.and_call_original
+      end
+      expect(status).to eq(200)
+    end
+  end
 end

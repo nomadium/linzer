@@ -134,9 +134,7 @@ module Linzer
             param_name = name.parameters["name"]
             return nil if !param_name
             decoded_param_name = URI.decode_uri_component(param_name)
-            occurrences = URI.decode_www_form(@operation.query_string)
-              .count { |key, _| key == decoded_param_name }
-            return nil if occurrences != 1
+            return nil if query_param_occurrences[decoded_param_name] != 1
 
             value = @operation.GET.fetch(decoded_param_name)
             return nil if @operation.params[decoded_param_name] != value
@@ -144,6 +142,16 @@ module Linzer
             URI.encode_uri_component(value)
           rescue => _
             nil
+          end
+
+          # Counts how many times each parameter occurs in the query.
+          # @return [Hash<String, Integer>] the occurrences by parameter name
+          def query_param_occurrences
+            query = @operation.query_string
+            once(:query, query) do
+              URI.decode_www_form(query)
+                .each_with_object(Hash.new(0)) { |(name, _), count| count[name] += 1 }
+            end
           end
         end
       end

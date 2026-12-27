@@ -307,4 +307,15 @@ RSpec.describe Linzer::Verifier do
         end
     end
   end
+
+  it "rejects repeated components before looking up any value" do
+    signature = Linzer::Signature.build(
+      "signature"       => "sig1=:AAAA:",
+      "signature-input" => 'sig1=("date" "x-dict";sf "x-dict";sf)'
+    )
+    message = instance_double(Linzer::Message)
+    expect(message).not_to receive(:field?)
+    expect { described_class.verify(:key, message, signature) }
+      .to raise_error(Linzer::VerifyError, /Duplicated component/)
+  end
 end

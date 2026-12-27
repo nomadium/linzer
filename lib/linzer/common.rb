@@ -82,15 +82,20 @@ module Linzer
 
     # Validates that all specified components are valid and present.
     #
+    # Repeated components are rejected first. Their values are looked up before
+    # the signature is verified, so otherwise anyone could make the verifier
+    # look up the same one thousands of times.
+    #
     # @param message [Message] The HTTP message
     # @param components [Array<String>] Component identifiers to validate
     # @raise [Error] If @signature-params is in the components
     # @raise [Error] If any component is missing from the message
     # @raise [Error] If any component is duplicated
     def validate_components(message, components, field_ids: nil)
-      has_params = false
       missing = "Cannot verify signature. Missing component in message"
       invalid = "Invalid component in signature input"
+
+      validate_uniqueness(components)
 
       if field_ids
         i = 0
@@ -98,19 +103,15 @@ module Linzer
         while i < len
           c = components[i]
           raise Error, invalid if c.include?("@signature-params")
-          has_params = true if !has_params && c.include?(";")
           raise Error, "#{missing}: \"#{c}\"" unless message.field?(field_ids[i])
           i += 1
         end
       else
         components.each do |c|
           raise Error, invalid if c.include?("@signature-params")
-          has_params = true if !has_params && c.include?(";")
           raise Error, "#{missing}: \"#{c}\"" unless message.field?(c)
         end
       end
-
-      validate_uniqueness(components) if has_params || components.size != components.uniq.size
     end
 
     # Validates that there are no duplicate components.
