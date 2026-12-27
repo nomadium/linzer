@@ -16,6 +16,12 @@
   section 2.2.8 requires. Reported by
   [sektronium / Failure Labs](https://github.com/sektronium).
 
+- Security: `Rack::Auth::Signature` now processes each request separately. In
+  threaded servers, requests handled at the same time could be mixed up, so a
+  request with an invalid signature could be accepted while a valid one was
+  being verified, and valid requests could be rejected. Found internally and
+  also reported by [F1Security Team HLML](https://github.com/HLMLSAMDO).
+
 ## [0.8.2] - 2026-12-07
 
 - Fix `Linzer::HTTP` and the Faraday middleware not sending the
