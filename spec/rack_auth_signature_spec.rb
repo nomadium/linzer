@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "timeout"
+
 RSpec.describe Rack::Auth::Signature do
   let(:code) { 0 }
 
@@ -523,6 +525,142 @@ RSpec.describe Rack::Auth::Signature do
         value = Rack::Request.new(env.dup).GET["amount"]
         expect(status_for(env)).to eq((value == "10") ? 200 : 401)
       end
+    end
+  end
+
+  context "when two requests overlap" do
+    let(:key)     { Linzer.generate_ed25519_key("foo") }
+    let(:forger)  { Linzer.generate_ed25519_key("foo") }
+    let(:reached) { Queue.new }
+
+    def signed_request(path, key)
+      env    = Rack::MockRequest.env_for(path, "HTTP_DATE" => Time.now.httpdate)
+      fields = %w[@method @request-target @authority date]
+      signed = Linzer.sign(key, Linzer::Message.new(Rack::Request.new(env.dup)), fields).to_h
+      env.merge(
+        "HTTP_SIGNATURE"       => signed["signature"],
+        "HTTP_SIGNATURE_INPUT" => signed["signature-input"]
+      )
+    end
+
+    # Holds the first request after its signature was read, processes the
+    # second one completely and then resumes the first one.
+    def overlap(first, second)
+      paused  = Queue.new
+      resume  = Queue.new
+      reached = self.reached
+      app     = lambda do |env|
+        reached << env["PATH_INFO"]
+        [200, {"content-type" => "text/plain"}, []]
+      end
+      settings   = {keys: {foo: {alg: "ed25519", material: key.material.public_to_pem}}}
+      middleware = signature(app, settings) do
+        define_singleton_method(:acceptable?) do
+          if request.path_info == first["PATH_INFO"]
+            paused << :paused
+            resume.pop
+          end
+          super()
+        end
+      end
+
+      thread = Thread.new do
+        middleware.call(first)[code]
+      ensure
+        paused << :finished
+      end
+
+      begin
+        Timeout.timeout(5) do
+          expect(paused.pop).to eq(:paused),
+            "First request finished without reaching the overlap hook"
+
+          second_status = middleware.call(second)[code]
+          resume << true
+          [thread.value, second_status]
+        end
+      ensure
+        resume << true
+
+        unless thread.join(1)
+          thread.kill
+          thread.join
+        end
+      end
+    end
+
+    it "fails if the first request finishes without reaching the overlap hook" do
+      allow(self).to receive(:signature).and_return(app)
+      first  = Rack::MockRequest.env_for("/first")
+      second = Rack::MockRequest.env_for("/second")
+
+      expect { overlap(first, second) }
+        .to raise_error(RSpec::Expectations::ExpectationNotMetError,
+          /First request finished without reaching the overlap hook/)
+    end
+
+    it "rejects a forged request while a valid one is processed" do
+      statuses = overlap(signed_request("/forged", forger), signed_request("/valid", key))
+      expect(statuses).to eq([401, 200])
+      expect(reached.size).to eq(1)
+      expect(reached.pop).to eq("/valid")
+    end
+
+    it "allows a valid request while a forged one is processed" do
+      statuses = overlap(signed_request("/valid", key), signed_request("/forged", forger))
+      expect(statuses).to eq([200, 401])
+      expect(reached.size).to eq(1)
+      expect(reached.pop).to eq("/valid")
+    end
+  end
+
+  context "when a method of the configuration block sets an instance variable" do
+    let(:log) { StringIO.new }
+
+    def process(middleware, times: 2)
+      statuses = Array.new(times) do
+        env = Rack::MockRequest.env_for("/", "rack.logger" => Logger.new(log))
+        middleware.call(env)[code]
+      end
+      expect(statuses).to all(eq(200))
+      log.string.scan(/(@\w+) was set while processing a request/).flatten
+    end
+
+    it "warns once that a new variable is discarded" do
+      middleware = signature(app) do
+        def excluded?
+          @nonces ||= []
+          @nonces << "nonce"
+          true
+        end
+      end
+      expect(process(middleware)).to eq(["@nonces"])
+    end
+
+    it "warns once that a replaced value is discarded" do
+      middleware = signature(app) do
+        @nonces = []
+
+        def excluded?
+          @nonces |= ["nonce"]
+          true
+        end
+      end
+      expect(process(middleware)).to eq(["@nonces"])
+    end
+
+    it "keeps an object created in the block and doesn't warn" do
+      nonces     = []
+      middleware = signature(app) do
+        @nonces = nonces
+
+        def excluded?
+          @nonces << "nonce"
+          true
+        end
+      end
+      expect(process(middleware)).to be_empty
+      expect(nonces.size).to eq(2)
     end
   end
 end

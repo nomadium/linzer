@@ -36,6 +36,9 @@ module Rack
     # @example With a block for custom configuration
     #   use Rack::Auth::Signature do
     #     # Custom configuration via instance_eval
+    #     # Each request is processed in a copy of the middleware. Create
+    #     # anything that has to last longer here, not in a method.
+    #     @nonces = Set.new
     #   end
     #
     # Configuration file format (YAML):
@@ -65,6 +68,10 @@ module Rack
     class Signature
       include Helpers
 
+      # Instance variables that belong to the current request.
+      REQUEST_VARIABLES = %i[@request @message @signature @logger].freeze
+      private_constant :REQUEST_VARIABLES
+
       # Creates a new signature verification middleware.
       #
       # @param app [#call] The Rack application to protect
@@ -81,6 +88,8 @@ module Rack
       def initialize(app, options = {}, &block)
         @app = app
         @options = load_options(Hash(options))
+        @discarded_names = []
+        @discarded_lock = Mutex.new
         instance_eval(&block) if block
       end
 
@@ -92,12 +101,34 @@ module Rack
       # On successful verification, the signature is stored in `env["rack.signature"]`
       # for use by the application.
       #
+      # Threaded servers share a single middleware instance, so each request is
+      # processed in a copy. Otherwise, a request could be verified with the
+      # signature of another one. It has to be a +clone+: a +dup+ would lose the
+      # methods defined in the configuration block.
+      #
       # @param env [Hash] The Rack environment
       # @return [Array] Rack response tuple [status, headers, body]
       def call(env)
+        clone.process_request(env, self)
+      end
+
+      protected
+
+      # Verifies a request and passes it to the wrapped application.
+      #
+      # It keeps the request, message and signature in instance variables, so it
+      # must be called only once per copy of the middleware.
+      #
+      # @param env [Hash] The Rack environment
+      # @param original [Signature] The middleware this copy was made from
+      # @return [Array] Rack response tuple [status, headers, body]
+      def process_request(env, original)
         @request = Rack::Request.new(env)
 
-        if excluded? || allowed?
+        accepted = excluded? || allowed?
+        warn_about_discarded_variables(original)
+
+        if accepted
           @app.call(env)
         else
           response = options[:signatures][:error_response].values
@@ -116,6 +147,30 @@ module Rack
       # Checks if the request should be allowed (has valid signature).
       def allowed?
         has_signature? && acceptable? && verifiable?
+      end
+
+      # Warns once about each instance variable that the methods of the
+      # configuration block set, because it is lost with this copy of the
+      # middleware. A store of used nonces would not detect any replay.
+      def warn_about_discarded_variables(original)
+        names = discarded_variables(original)
+        return if names.empty?
+
+        unreported = @discarded_lock.synchronize do
+          (names - @discarded_names).tap { |new| @discarded_names.concat(new) }
+        end
+        unreported.each do |name|
+          logger.warn "#{name} was set while processing a request, so its value is " \
+            "discarded afterwards. To keep it, create it in the configuration block."
+        end
+      end
+
+      # Returns the instance variables set or replaced during this request.
+      def discarded_variables(original)
+        (instance_variables - REQUEST_VARIABLES).reject do |name|
+          original.instance_variable_defined?(name) &&
+            original.instance_variable_get(name).equal?(instance_variable_get(name))
+        end
       end
 
       attr_reader :request, :options

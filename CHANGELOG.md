@@ -16,6 +16,12 @@
   section 2.2.8 requires. Reported by
   [sektronium / Failure Labs](https://github.com/sektronium).
 
+- Security: `Rack::Auth::Signature` now processes each request separately. In
+  threaded servers, requests handled at the same time could be mixed up, so a
+  request with an invalid signature could be accepted while a valid one was
+  being verified, and valid requests could be rejected. Found internally and
+  also reported by [F1Security Team HLML](https://github.com/HLMLSAMDO).
+
 ## [0.7.9] - 2026-04-30
 
 (No changes since the last beta release, this new stable release just
