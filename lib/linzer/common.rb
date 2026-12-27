@@ -71,6 +71,10 @@ module Linzer
 
     # Validates that all specified components are valid and present.
     #
+    # Repeated components are rejected first. Their values are looked up before
+    # the signature is verified, so otherwise anyone could make the verifier
+    # look up the same one thousands of times.
+    #
     # @param message [Message] The HTTP message
     # @param components [Array<String>] Component identifiers to validate
     # @raise [Error] If @signature-params is in the components
@@ -82,12 +86,12 @@ module Linzer
         raise Error.new "Invalid component in signature input"
       end
 
+      validate_uniqueness components
+
       msg = "Cannot verify signature. Missing component in message: %s"
       components.each do |c|
         raise Error.new msg % "\"#{c}\"" unless message.field?(c)
       end
-
-      validate_uniqueness components
     end
 
     # Validates that there are no duplicate components.

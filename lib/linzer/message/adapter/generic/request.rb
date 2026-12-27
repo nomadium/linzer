@@ -75,7 +75,7 @@ module Linzer
             param_name = name.parameters["name"]
             return nil if !param_name
             decoded_param_name = URI.decode_uri_component(param_name)
-            params = CGI.parse(uri_query)
+            params = once(:query, uri_query) { CGI.parse(uri_query) }
             URI.encode_uri_component(params[decoded_param_name]&.first)
           end
 

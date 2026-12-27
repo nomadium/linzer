@@ -1,5 +1,12 @@
 ## [Unreleased]
 
+- Security: Covered components are now resolved in linear time. A field was
+  parsed again for each `;key` or `;sf` component that referred to it, and
+  before the signature was verified, so a small request with an invalid
+  signature could take several seconds of CPU. Reported by
+  [sektronium / Failure Labs](https://github.com/sektronium).
+  See [GHSA-86x9-pq97-v76j](https://github.com/nomadium/linzer/security/advisories/GHSA-86x9-pq97-v76j).
+
 ## [0.7.10] - 2026-12-29
 
 - Security: `Rack::Auth::Signature` now verifies signatures with the

@@ -79,6 +79,14 @@ RSpec.describe Linzer::Message do
       expect(message["@path"]).to eq("/something")
     end
 
+    it "returns the current value of a dictionary field that changed" do
+      request = Linzer::Test::RackHelper.new_request(:get, "/", {}, {"X-Dict" => "a=1"})
+      message = described_class.new(request)
+      expect(message['"x-dict";key="a"']).to eq("1")
+      request.set_header("HTTP_X_DICT", "a=2")
+      expect(message['"x-dict";key="a"']).to eq("2")
+    end
+
     it "returns the status code of the response" do
       response = Linzer::Test::RackHelper.new_response("body", 202, {})
       message = described_class.new(response)

@@ -94,6 +94,13 @@ module Linzer
           !!header("signature-input") || !!header("signature")
         end
 
+        # Freezes the adapter, but not the values it keeps (see {#once}).
+        # @return [self]
+        def freeze
+          @kept ||= {}
+          super
+        end
+
         # Attaches a signature to the underlying HTTP message.
         #
         # @param signature [Signature] The signature to attach
@@ -120,6 +127,19 @@ module Linzer
         end
 
         private
+
+        # Keeps the result of the block, so it runs once for each +id+.
+        #
+        # The sender decides how many components refer to a value, and they are
+        # looked up before the signature is verified. Parsing the whole value
+        # for each one would let a small request take seconds of CPU.
+        #
+        # @param id [Array] what the result depends on, including the value
+        # @return [Object] the result of the block
+        def once(*id)
+          kept = (@kept ||= {})
+          kept.fetch(id) { kept[id] = yield }
+        end
 
         # Parses a field name string into a FieldId.
         #
@@ -222,13 +242,15 @@ module Linzer
         # @return [String] the serialized structured field value
         # @see https://www.rfc-editor.org/rfc/rfc9421.html#section-2.1.1
         def sf(value, key = nil)
-          dict = Starry.parse_dictionary(value)
+          once(:sf, value, key) do
+            dict = once(:dictionary, value) { Starry.parse_dictionary(value) }
 
-          if key
-            obj = dict[key]
-            Starry.serialize(obj.is_a?(Starry::InnerList) ? [obj] : obj)
-          else
-            Starry.serialize(dict)
+            if key
+              obj = dict[key]
+              Starry.serialize(obj.is_a?(Starry::InnerList) ? [obj] : obj)
+            else
+              Starry.serialize(dict)
+            end
           end
         end
 
