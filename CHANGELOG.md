@@ -1,5 +1,7 @@
 ## [Unreleased]
 
+## [0.8.3] - 2026-12-29
+
 - Security: `Rack::Auth::Signature` now verifies signatures with the
   algorithm configured for the key. The `alg` signature parameter used to
   take precedence, so anyone who knew a public key could use it as an HMAC
@@ -7,6 +9,7 @@
   `alg` differs from the configured one are now rejected, and HMAC keys must
   have `alg: hmac-sha256` in their configuration. Reported by
   [sektronium / Failure Labs](https://github.com/sektronium).
+  See [GHSA-m5xj-qq57-7j2j](https://github.com/nomadium/linzer/security/advisories/GHSA-m5xj-qq57-7j2j).
 
 - Security: `@query-param` in Rack requests now only comes from the query.
   A form field with the same name used to override it, so a request could be
@@ -15,12 +18,20 @@
   occur more than once in the query can no longer be covered, as RFC 9421,
   section 2.2.8 requires. Reported by
   [sektronium / Failure Labs](https://github.com/sektronium).
+  See [GHSA-wr8g-22q5-qm6r](https://github.com/nomadium/linzer/security/advisories/GHSA-wr8g-22q5-qm6r).
 
 - Security: `Rack::Auth::Signature` now processes each request separately. In
   threaded servers, requests handled at the same time could be mixed up, so a
   request with an invalid signature could be accepted while a valid one was
   being verified, and valid requests could be rejected. Found internally and
   also reported by [F1Security Team HLML](https://github.com/HLMLSAMDO).
+  See [GHSA-c5hx-9j2j-4m7p](https://github.com/nomadium/linzer/security/advisories/GHSA-c5hx-9j2j-4m7p).
+
+  Instance variables set in methods of the configuration block now last for
+  one request only. If you keep used nonces in one, e.g. with
+  `@nonces ||= Set.new`, create it directly in the block instead. Otherwise,
+  replayed requests are no longer detected. The middleware logs a warning if
+  this happens.
 
 ## [0.8.2] - 2026-12-07
 
