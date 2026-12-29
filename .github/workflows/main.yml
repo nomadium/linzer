@@ -30,6 +30,8 @@ jobs:
           experimental: false
         - ruby: '4.0'
           experimental: false
+        - ruby: '4.1'
+          experimental: false
         - ruby: head
           experimental: true
 
