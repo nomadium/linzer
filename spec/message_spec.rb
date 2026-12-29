@@ -79,6 +79,25 @@ RSpec.describe Linzer::Message do
       expect(message["@path"]).to eq("/something")
     end
 
+    %w[sf bs req tr].each do |flag|
+      it "rejects the #{flag} parameter if it has a value" do
+        request = Linzer::Test::RackHelper.new_request(:get, "/", {}, {"X-Dict" => "a=1"})
+        message = described_class.new(request)
+        ["1", "?0", '"x"', "x"].each do |value|
+          expect(message[%("x-dict";#{flag}=#{value})]).to be_nil
+        end
+      end
+    end
+
+    it "parses each dictionary field once if they alternate" do
+      request = Linzer::Test::RackHelper.new_request(:get, "/", {}, {"X-One" => "a=1, b=2", "X-Two" => "a=3, b=4"})
+      message = described_class.new(request)
+      ids     = %w[a b].flat_map { |key| [%("x-one";key="#{key}"), %("x-two";key="#{key}")] }
+      expect(Linzer::HTTP::StructuredField).to receive(:parse_dictionary).twice.and_call_original
+      expect(ids.map { |id| message[id] }).to eq(%w[1 3 2 4])
+      expect(ids.map { |id| message[id] }).to all(be_frozen)
+    end
+
     it "returns the current value of a dictionary field that changed" do
       request = Linzer::Test::RackHelper.new_request(:get, "/", {}, {"X-Dict" => "a=1"})
       message = described_class.new(request)
