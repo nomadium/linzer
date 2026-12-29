@@ -3,7 +3,9 @@
 - Security: Covered components are now resolved in linear time. A field was
   parsed again for each `;key` or `;sf` component that referred to it, and
   before the signature was verified, so a small request with an invalid
-  signature could take several seconds of CPU. Reported by
+  signature could take several seconds of CPU. The `sf`, `bs`, `req` and `tr`
+  parameters are now only valid without a value: with e.g. `;bs=1` and `;bs=2`,
+  a signature could cover the same field many times. Reported by
   [sektronium / Failure Labs](https://github.com/sektronium).
   See [GHSA-86x9-pq97-v76j](https://github.com/nomadium/linzer/security/advisories/GHSA-86x9-pq97-v76j).
 

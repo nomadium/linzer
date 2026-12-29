@@ -176,6 +176,9 @@ module Linzer
           has_unknown = name.parameters.any? { |p, _| !KNOWN_PARAMETERS.include?(p) }
           return nil if has_unknown
 
+          # Any other value would allow to cover the same field many times
+          return nil if name.parameters.any? { |p, v| FLAGS.include?(p) && v != true }
+
           has_name = name.parameters["name"]
           has_req  = name.parameters["req"]
           has_sf   = name.parameters["sf"] || name.parameters.key?("key")
@@ -200,6 +203,10 @@ module Linzer
         # Known component identifier parameters from RFC 9421.
         KNOWN_PARAMETERS = %w[sf key bs req tr name]
         private_constant :KNOWN_PARAMETERS
+
+        # Parameters without a value, see RFC 9421, section 2.1
+        FLAGS = %w[sf bs req tr].freeze
+        private_constant :FLAGS
 
         # Retrieves a component value with parameter processing.
         #
@@ -242,16 +249,15 @@ module Linzer
         # @return [String] the serialized structured field value
         # @see https://www.rfc-editor.org/rfc/rfc9421.html#section-2.1.1
         def sf(value, key = nil)
-          once(:sf, value, key) do
-            dict = once(:dictionary, value) { Starry.parse_dictionary(value) }
+          dict, serialized = once(:dictionary, value) { [Starry.parse_dictionary(value), {}] }
 
+          serialized[key] ||=
             if key
               obj = dict[key]
               Starry.serialize(obj.is_a?(Starry::InnerList) ? [obj] : obj)
             else
               Starry.serialize(dict)
-            end
-          end
+            end.freeze
         end
 
         # Binary-wraps a field value as a byte sequence.
