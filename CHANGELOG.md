@@ -1,5 +1,7 @@
 ## [Unreleased]
 
+## [0.7.11] - 2026-12-31
+
 - Security: Each value is now parsed only once for all covered components. A
   field was parsed again for each `;key` or `;sf` component, and the query for
   each `@query-param`, before the signature was verified, so a small request
