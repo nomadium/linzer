@@ -147,7 +147,8 @@ module Linzer
           # Counts how many times each parameter occurs in the query.
           # @return [Hash<String, Integer>] the occurrences by parameter name
           def query_param_occurrences
-            query = @operation.query_string
+            # A copy, because the application could change the string in place
+            query = @operation.query_string.dup
             once(:query, query) do
               URI.decode_www_form(query)
                 .each_with_object(Hash.new(0)) { |(name, _), count| count[name] += 1 }

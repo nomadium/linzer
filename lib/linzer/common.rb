@@ -117,7 +117,9 @@ module Linzer
     # Validates that there are no duplicate components.
     #
     # Components are considered duplicates if they have the same value
-    # and parameters, even if serialized differently.
+    # and parameters, even if serialized differently. Different spellings that
+    # refer to the same value are duplicates too, e.g. "x-a", "X-A" and "x_a".
+    # Otherwise, a signature could cover the same value many times.
     #
     # @param components [Array<String>] Component identifiers to check
     # @raise [Error] If any component appears more than once
@@ -127,9 +129,13 @@ module Linzer
       # String-level duplicates are always invalid
       raise Error, duplicated if components.size != components.uniq.size
 
-      # If any component has parameters, also check for semantic duplicates
-      # (e.g. ;bs;req vs ;req;bs are semantically equal but different strings)
-      return unless components.any? { |c| c.include?(";") }
+      # Quoted names without parameters can be compared without parsing them.
+      # Anything else can be serialized in many ways, e.g. ;bs;req and ;req;bs,
+      # or "x-a" and the byte sequence :eC1h:
+      if components.all? { |c| c.start_with?('"') && !c.include?(";") }
+        raise Error, duplicated if components.size != components.uniq { |c| lookup_name(c.delete("\"")) }.size
+        return
+      end
 
       uniq_components =
         components
@@ -138,10 +144,27 @@ module Linzer
           .with_index do |group, idx|
             group
               .map  { |comp| HTTP::StructuredField.parse_item(idx.zero? ? comp[1..] : comp) }
-              .uniq { |comp| [comp.value, comp.parameters] }
+              .uniq { |comp| [lookup_name(comp.value), lookup_parameters(comp.parameters)] }
           end
 
       raise Error, duplicated if components.count != uniq_components.count
+    end
+
+    # Field names are not case-sensitive, and Rack doesn't distinguish "_"
+    # from "-" in them.
+    # @return [String] the name in the form used to compare components
+    def lookup_name(name)
+      name.to_s.downcase.tr("_", "-")
+    end
+
+    # The name of a query parameter can be percent-encoded in many ways.
+    # @return [Hash] the parameters in the form used to compare components
+    def lookup_parameters(parameters)
+      name = parameters["name"]
+      return parameters unless name.is_a?(String)
+      parameters.merge("name" => URI.decode_uri_component(name))
+    rescue ArgumentError # invalid encoding, no value will be found
+      parameters
     end
   end
 end

@@ -318,4 +318,56 @@ RSpec.describe Linzer::Verifier do
     expect { described_class.verify(:key, message, signature) }
       .to raise_error(Linzer::VerifyError, /Duplicated component/)
   end
+
+  context "when components have different spellings" do
+    let(:key) { Linzer.generate_ed25519_key }
+
+    let(:message) do
+      env = Rack::MockRequest.env_for("/?abc=1&ABC=2", "HTTP_X_DICT" => "a-b=1, a_b=2")
+      Linzer::Message.new(Rack::Request.new(env))
+    end
+
+    def verify(message, components)
+      signature = Linzer::Signature.build(
+        "signature"       => "sig1=:AAAA:",
+        "signature-input" => "sig1=(#{components})"
+      )
+      described_class.verify(key, message, signature)
+    end
+
+    [
+      '"x-dict" "X-Dict"',
+      '"x-dict" "x_dict"',
+      '"x-dict" x-dict',
+      '"x-dict" :eC1kaWN0:',
+      ":eC1kaWN0: :WC1EaWN0:",
+      '"x-dict";bs "X-DICT";bs',
+      '"x-dict";key="a" "x_dict";key="a"',
+      '"@query-param";name="abc" "@query-param";name="%61bc"',
+      '"@query-param";name="%6a" "@query-param";name="%6A"'
+    ].each do |components|
+      it "rejects #{components} before looking up any value" do
+        message = instance_double(Linzer::Message)
+        expect(message).not_to receive(:field?)
+        expect { verify(message, components) }
+          .to raise_error(Linzer::VerifyError, /Duplicated component/)
+      end
+    end
+
+    [
+      '"x-dict";key="a-b" "x-dict";key="a_b"',
+      '"x-dict" "x-dict";bs',
+      '"@query-param";name="abc" "@query-param";name="ABC"'
+    ].each do |components|
+      it "looks up both values of #{components}" do
+        expect { verify(message, components) }
+          .to raise_error(Linzer::VerifyError, /invalid signature/i)
+      end
+    end
+
+    it "rejects query parameter names with an invalid encoding" do
+      expect { verify(message, '"@query-param";name="%zz" "@query-param";name="%zy"') }
+        .to raise_error(Linzer::VerifyError, /Missing component/)
+    end
+  end
 end
