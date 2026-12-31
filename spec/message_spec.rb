@@ -106,6 +106,20 @@ RSpec.describe Linzer::Message do
       expect(message['"x-dict";key="a"']).to eq("2")
     end
 
+    # If the changed string was a key of the kept results, only about 1 in 256
+    # different queries would return the old value, so try many
+    it "returns the current value of a query changed in place" do
+      values = Array.new(3000) do |i|
+        request = Linzer::Test::RackHelper.new_request(:get, "/", {}, {})
+        request.env["QUERY_STRING"] = +"a=#{i}"
+        message = described_class.new(request)
+        message['"@query-param";name="a"']
+        request.env["QUERY_STRING"] << "&a=2"
+        message['"@query-param";name="a"']
+      end
+      expect(values).to all(be_nil)
+    end
+
     it "returns the status code of the response" do
       response = Linzer::Test::RackHelper.new_response("body", 202, {})
       message = described_class.new(response)

@@ -1,11 +1,15 @@
 ## [Unreleased]
 
-- Security: Covered components are now resolved in linear time. A field was
-  parsed again for each `;key` or `;sf` component that referred to it, and
-  before the signature was verified, so a small request with an invalid
-  signature could take several seconds of CPU. The `sf`, `bs`, `req` and `tr`
-  parameters are now only valid without a value: with e.g. `;bs=1` and `;bs=2`,
-  a signature could cover the same field many times. Reported by
+- Security: Each value is now parsed only once for all covered components. A
+  field was parsed again for each `;key` or `;sf` component, and the query for
+  each `@query-param`, before the signature was verified, so a small request
+  with an invalid signature could take several seconds of CPU.
+
+  Components that refer to the same value are now rejected, also when signing.
+  A signature could cover one value many times, with e.g. `;bs=1` and `;bs=2`,
+  `"x-a"` and `"X-A"`, or `name="a"` and `name="%61"`. The `sf`, `bs`, `req` and
+  `tr` parameters are now only valid without a value, and `_` is the same as
+  `-` in field names. Reported by
   [sektronium / Failure Labs](https://github.com/sektronium).
   See [GHSA-86x9-pq97-v76j](https://github.com/nomadium/linzer/security/advisories/GHSA-86x9-pq97-v76j).
 
